@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  PATIENT
+  NURSE
+  DOCTOR
+  ADMIN
+}
+
+enum BookingStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  ONLINE
+  AT_VISIT
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  REFUNDED
+  FAILED
+}
+
+model User {
+  id               String           @id @default(uuid())
+  email            String           @unique
+  passwordHash     String
+  role             Role
+  name             String
+  phone            String?
+  createdAt        DateTime         @default(now())
+  patient          PatientProfile?
+  provider         ProviderProfile?
+  sentMessages     Message[]        @relation("sender")
+  receivedMessages Message[]        @relation("receiver")
+  notifications    Notification[]
+  favorites        Favorite[]
+  passwordResets   PasswordReset[]
+}
+
+model PatientProfile {
+  id       String    @id @default(uuid())
+  userId   String    @unique
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address  String    @default("")
+  city     String    @default("")
+  bookings Booking[]
+}
+
+model ProviderProfile {
+  id              String         @id @default(uuid())
+  userId          String         @unique
+  user            User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty       String
+  city            String
+  bio             String?
+  yearsExperience Int
+  qualifications  String[]
+  licenseNumber   String
+  verified        Boolean        @default(false)
+  hourlyRate      Int // rupees per hour
+  ratingAvg       Float          @default(0)
+  ratingCount     Int            @default(0)
+  availability    Availability[]
+  bookings        Booking[]
+  reviews         Review[]
+  favorites       Favorite[]
+}
+
+model Availability {
+  id         String          @id @default(uuid())
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  dayOfWeek  Int // 0 = Sunday
+  startTime  String // "09:00"
+  endTime    String // "17:00"
+
+  @@index([providerId, dayOfWeek])
+}
+
+model Booking {
+  id            String          @id @default(uuid())
+  patientId     String
+  providerId    String
+  patient       PatientProfile  @relation(fields: [patientId], references: [id])
+  provider      ProviderProfile @relation(fields: [providerId], references: [id])
+  startsAt      DateTime
+  endsAt        DateTime
+  address       String
+  notes         String?
+  status        BookingStatus   @default(PENDING)
+  holdExpiresAt DateTime?
+  reminderSentAt DateTime?
+  createdAt     DateTime        @default(now())
+  payment       Payment?
+  review        Review?
+
+  @@index([providerId, startsAt, endsAt])
+  @@index([patientId])
+}
+
+model Payment {
+  id                String        @id @default(uuid())
+  bookingId         String        @unique
+  booking           Booking       @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  amount            Int // paise
+  currency          String        @default("INR")
+  status            PaymentStatus @default(UNPAID)
+  method            PaymentMethod @default(ONLINE)
+  collectedVia      String? // CASH or UPI, recorded by the professional for pay-at-visit bookings
+  razorpayOrderId   String?       @unique
+  razorpayPaymentId String?
+  createdAt         DateTime      @default(now())
+}
+
+model Review {
+  id         String          @id @default(uuid())
+  bookingId  String          @unique
+  booking    Booking         @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  authorName String
+  rating     Int
+  comment    String?
+  createdAt  DateTime        @default(now())
+
+  @@index([providerId])
+}
+
+model Message {
+  id         String    @id @default(uuid())
+  senderId   String
+  receiverId String
+  sender     User      @relation("sender", fields: [senderId], references: [id], onDelete: Cascade)
+  receiver   User      @relation("receiver", fields: [receiverId], references: [id], onDelete: Cascade)
+  body       String
+  readAt     DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([senderId, receiverId, createdAt])
+  @@index([receiverId, readAt])
+}
+
+model Notification {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String
+  body      String
+  readAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Favorite {
+  id         String          @id @default(uuid())
+  userId     String
+  user       User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  providerId String
+  provider   ProviderProfile @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  createdAt  DateTime        @default(now())
+
+  @@unique([userId, providerId])
+  @@index([userId])
+}
+
+model PasswordReset {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model ContactMessage {
+  id        String    @id @default(uuid())
+  name      String
+  phone     String
+  email     String?
+  topic     String
+  message   String
+  handledAt DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([createdAt])
+}

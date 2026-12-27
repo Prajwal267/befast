@@ -5,7 +5,7 @@ import { z } from "zod";
 import { prisma } from "../db";
 import { config } from "../config";
 import { asyncHandler, HttpError } from "../utils";
-import { sendMail } from "../services/notify";
+import { sendMailStrict } from "../services/notify";
 
 const router = Router();
 
@@ -38,7 +38,7 @@ router.post(
     await prisma.emailOtp.create({
       data: { email, codeHash: hashCode(email, code), expiresAt: new Date(Date.now() + 10 * 60_000) },
     });
-    await sendMail(
+    await sendMailStrict(
       email,
       "Your BEFAST verification code",
       `Your BEFAST verification code is ${code}.\n\nIt expires in 10 minutes. If you didn't ask for this, you can ignore this email.`

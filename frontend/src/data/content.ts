@@ -3,9 +3,9 @@
 export const siteInfo = {
   name: "BEFAST Healthcare",
   tagline: "Shaping Affordable, Accessible & Innovative Healthcare",
-  phone: "+91 9353398979",
+  phone: "+91 8073794396",
   email: "bfasthealthcare@gmail.com",
-  whatsapp: "919353398979",
+  whatsapp: "918073794396",
   address: "Rashi Nilaya, Chikkasandra, Jalahalli West, Bengaluru, Karnataka 560057, India",
   hours: "Mon–Sat: 9:00 AM – 7:00 PM",
   mapUrl:

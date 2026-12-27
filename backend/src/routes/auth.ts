@@ -8,12 +8,14 @@ import crypto from "crypto";
 import { config } from "../config";
 import { sendMail } from "../services/notify";
 import { passwordSchema, phoneSchema } from "../validation";
+import { assertEmailVerified } from "./otp";
 
 const router = Router();
 
 const registerSchema = z.object({
   email: z.string().trim().toLowerCase().email(),
   password: passwordSchema,
+  emailToken: z.string().optional(),
   name: z.string().trim().min(2).max(80),
   phone: phoneSchema.optional(),
   role: z.enum(["PATIENT", "NURSE", "DOCTOR"]), // ADMIN can never be self-assigned
@@ -31,6 +33,7 @@ router.post(
   "/register",
   asyncHandler(async (req, res) => {
     const d = registerSchema.parse(req.body);
+    assertEmailVerified(d.emailToken, d.email);
     if (await prisma.user.findUnique({ where: { email: d.email } })) {
       throw new HttpError(409, "An account with this email already exists");
     }

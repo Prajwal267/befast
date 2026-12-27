@@ -28,6 +28,7 @@ export const config = {
   },
   payAtVisit: process.env.PAY_AT_VISIT !== "false", // set PAY_AT_VISIT=false to switch it off
   maxAtVisitOpen: Number(process.env.MAX_AT_VISIT_OPEN ?? 2), // unpaid pay-at-visit bookings allowed per patient
+  requireOtp: process.env.REQUIRE_EMAIL_OTP === "true", // set REQUIRE_EMAIL_OTP=true once email sending works
   contactEmail: process.env.CONTACT_EMAIL ?? "",
   mailFrom: process.env.MAIL_FROM ?? "Befast <no-reply@befast.local>",
 };

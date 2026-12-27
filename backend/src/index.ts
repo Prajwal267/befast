@@ -17,6 +17,7 @@ import adminRoutes from "./routes/admin";
 import favoriteRoutes from "./routes/favorites";
 import statsRoutes from "./routes/stats";
 import contactRoutes from "./routes/contact";
+import otpRoutes from "./routes/otp";
 import { startReminders } from "./services/reminders";
 
 const app = express();
@@ -43,10 +44,11 @@ app.use("/api/messages", messageRoutes);
 app.use("/api/notifications", notificationRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/favorites", favoriteRoutes);
+app.use("/api/otp", rateLimit({ windowMs: 15 * 60_000, max: 20, standardHeaders: true, legacyHeaders: false }), otpRoutes);
 app.use("/api/contact", rateLimit({ windowMs: 60 * 60_000, max: 10, standardHeaders: true, legacyHeaders: false }), contactRoutes);
 app.use("/api/stats", statsRoutes);
 
-app.get("/api/config", (_req, res) => res.json({ payAtVisit: config.payAtVisit, razorpayEnabled: !!config.razorpay.keyId }));
+app.get("/api/config", (_req, res) => res.json({ payAtVisit: config.payAtVisit, razorpayEnabled: !!config.razorpay.keyId, emailOtpRequired: config.requireOtp }));
 app.get("/health", (_req, res) => res.json({ ok: true }));
 app.use((_req, res) => res.status(404).json({ error: "Not found" }));
 

@@ -1,5 +1,6 @@
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { api } from "../api";
 import { useAuth } from "../auth";
 import Field, { StrengthMeter } from "../components/Field";
 import { useToast } from "../components/Toast";
@@ -60,6 +61,7 @@ export function Login() {
 
 type Role = "PATIENT" | "NURSE" | "DOCTOR";
 const EMPTY = { name: "", email: "", password: "", phone: "", city: "", address: "", specialty: "", licenseNumber: "", yearsExperience: "", hourlyRate: "", qualifications: "", bio: "" };
+const OTP_EMPTY = { sentTo: "", code: "", token: "", email: "", busy: false, err: "", cooldown: 0 };
 
 export function Register() {
   const { register } = useAuth();
@@ -72,10 +74,49 @@ export function Register() {
   const [submitted, setSubmitted] = useState(false);
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
+  const [otpRequired, setOtpRequired] = useState(false);
+  const [otp, setOtp] = useState(OTP_EMPTY);
   const provider = role !== "PATIENT";
+
+  useEffect(() => {
+    api<{ emailOtpRequired?: boolean }>("/config").then((c) => setOtpRequired(!!c.emailOtpRequired)).catch(() => {});
+  }, []);
+  useEffect(() => {
+    if (otp.cooldown <= 0) return;
+    const t = setTimeout(() => setOtp((o) => ({ ...o, cooldown: o.cooldown - 1 })), 1000);
+    return () => clearTimeout(t);
+  }, [otp.cooldown]);
 
   const set = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const blur = (k: string) => () => setTouched({ ...touched, [k]: true });
+
+  const emailNorm = f.email.trim().toLowerCase();
+  const verified = !!otp.token && otp.email === emailNorm; // changing the email afterwards cancels the verification
+  const codeSentToThis = otp.sentTo === emailNorm && emailNorm !== "";
+
+  const sendCode = async () => {
+    if (validators.email(f.email)) { setTouched({ ...touched, email: true }); return; }
+    setOtp((o) => ({ ...o, busy: true, err: "" }));
+    try {
+      await api("/otp/send", { body: { email: emailNorm } });
+      setOtp((o) => ({ ...o, busy: false, sentTo: emailNorm, code: "", cooldown: 60 }));
+      toast.show("Code sent. Check your inbox and spam folder.");
+    } catch (e: any) {
+      setOtp((o) => ({ ...o, busy: false, err: e.message }));
+    }
+  };
+
+  const verifyCode = async () => {
+    if (!/^\d{6}$/.test(otp.code)) { setOtp((o) => ({ ...o, err: "Enter the 6-digit code" })); return; }
+    setOtp((o) => ({ ...o, busy: true, err: "" }));
+    try {
+      const r = await api<{ emailToken: string }>("/otp/verify", { body: { email: emailNorm, code: otp.code } });
+      setOtp((o) => ({ ...o, busy: false, token: r.emailToken, email: emailNorm }));
+      toast.show("Email verified");
+    } catch (e: any) {
+      setOtp((o) => ({ ...o, busy: false, err: e.message }));
+    }
+  };
 
   const errors: Record<string, string> = {
     name: validators.name(f.name),
@@ -84,6 +125,7 @@ export function Register() {
     password: validators.password(f.password),
     city: validators.required("your city")(f.city),
     terms: terms ? "" : "Please accept the terms to continue",
+    otp: otpRequired && !verified ? "Please verify your email with the code we send you" : "",
   };
   if (provider) {
     errors.specialty = validators.required("your specialty")(f.specialty);
@@ -107,6 +149,7 @@ export function Register() {
     setBusy(true);
     try {
       const body: Record<string, unknown> = { role, name: f.name.trim(), email: f.email.trim(), password: f.password, phone: f.phone.trim(), city: f.city.trim() };
+      if (otpRequired) body.emailToken = otp.token;
       if (provider) {
         Object.assign(body, {
           specialty: f.specialty.trim(), licenseNumber: f.licenseNumber.trim(),
@@ -140,6 +183,33 @@ export function Register() {
           <Field id="phone" label="Mobile number" error={showErr("phone")} hint="10 digits, e.g. 98xxxxxxxx">{inp("phone", { autoComplete: "tel", inputMode: "tel" })}</Field>
         </div>
         <Field id="email" label="Email" error={showErr("email")}>{inp("email", { type: "email", autoComplete: "email" })}</Field>
+
+        {otpRequired && (
+          <div className="rounded-lg border border-ink/10 bg-primary-50/50 p-3 text-sm">
+            {verified ? (
+              <p className="font-semibold text-primary-700">✓ Email verified</p>
+            ) : (
+              <>
+                <p className="mb-2 text-ink/70">We'll email a 6-digit code to confirm this address.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="btn-ghost" disabled={otp.busy || otp.cooldown > 0 || !emailNorm} onClick={sendCode}>
+                    {otp.cooldown > 0 ? `Resend in ${otp.cooldown}s` : codeSentToThis ? "Resend code" : "Send code"}
+                  </button>
+                  {codeSentToThis && (
+                    <>
+                      <label htmlFor="otp-code" className="sr-only">6-digit code</label>
+                      <input id="otp-code" className="input !w-36 tracking-widest" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="123456" value={otp.code}
+                        onChange={(e) => setOtp((o) => ({ ...o, code: e.target.value.replace(/\D/g, "") }))} />
+                      <button type="button" className="btn-primary" disabled={otp.busy} onClick={verifyCode}>Verify</button>
+                    </>
+                  )}
+                </div>
+                {(otp.err || showErr("otp")) && <p role="alert" className="mt-2 text-red-700">{otp.err || showErr("otp")}</p>}
+              </>
+            )}
+          </div>
+        )}
+
         <Field id="password" label="Password" error={showErr("password")} hint="At least 10 characters, with a letter and a number">
           {inp("password", { type: "password", autoComplete: "new-password" })}
           <StrengthMeter {...strength} />

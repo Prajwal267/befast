@@ -31,12 +31,22 @@ router.post(
 
     let orderId = booking.payment.razorpayOrderId;
     if (!orderId) {
-      const order = await rz.orders.create({
-        amount: booking.payment.amount,
-        currency: booking.payment.currency,
-        receipt: booking.id.slice(0, 40),
-        notes: { bookingId: booking.id },
-      });
+            if (booking.payment.amount < 100) throw new HttpError(400, "Amount is below the minimum of ₹1");
+      let order;
+      try {
+        order = await rz.orders.create({
+          amount: booking.payment.amount,
+          currency: booking.payment.currency,
+          receipt: booking.id.slice(0, 40),
+          notes: { bookingId: booking.id },
+        });
+      } catch (err: any) {
+        console.error("Razorpay order creation failed", err?.statusCode, err?.error ?? err);
+        if (err?.statusCode === 401) {
+          throw new HttpError(502, "Online payment isn't configured correctly yet. Please pay at the visit or contact us");
+        }
+        throw new HttpError(502, "The payment provider couldn't start this payment. Please try again in a moment");
+      }
       orderId = order.id;
       await prisma.payment.update({ where: { id: booking.payment.id }, data: { razorpayOrderId: orderId } });
     }
